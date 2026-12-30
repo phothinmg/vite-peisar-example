@@ -10,6 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@peisar/syntax-highlighter": "^1.0.0",
+    "highlight.js": "^11.13.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "vite-plugin-peisar": "^1.6.1"
