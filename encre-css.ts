@@ -1,8 +1,10 @@
 import type { Plugin, ViteDevServer } from "vite";
-import { EncreCompiler, type EncreConfig, minify } from "peisar-encre";
+import { EncreCompiler, type EncreConfig } from "peisar-encre";
 
 const VIRTUAL_ID = "virtual:encre.css";
 const RESOLVED_VIRTUAL_ID = "\0" + VIRTUAL_ID;
+const BUILD_CSS_PLACEHOLDER =
+  ":root{--vite-peisar-encre-css-placeholder:1}";
 
 export type EncrePluginOptions = {
   encreConfig?: EncreConfig;
@@ -91,10 +93,38 @@ export function encreCssPlugin(options?: EncrePluginOptions): Plugin {
     },
     async load(id) {
       if (id === RESOLVED_VIRTUAL_ID) {
+        if (!server) return BUILD_CSS_PLACEHOLDER;
+
         // Convert Map values into the string[] your parser expects
         const htmlArray = Array.from(htmlCache.values());
         const generatedCss = await parseEncreCss(htmlArray, options);
         return generatedCss;
+      }
+    },
+    async generateBundle(_outputOptions, bundle) {
+      if (server) return;
+
+      const generatedCss = await parseEncreCss(
+        Array.from(htmlCache.values()),
+        options,
+      );
+      let replaced = false;
+
+      for (const output of Object.values(bundle)) {
+        if (output.type !== "asset") continue;
+
+        const source =
+          typeof output.source === "string"
+            ? output.source
+            : new TextDecoder().decode(output.source);
+        if (!source.includes(BUILD_CSS_PLACEHOLDER)) continue;
+
+        output.source = source.replace(BUILD_CSS_PLACEHOLDER, generatedCss);
+        replaced = true;
+      }
+
+      if (!replaced) {
+        throw new Error("Could not find the Encre CSS placeholder in the build output.");
       }
     },
     // 1. Capture Vite's entry index.html
