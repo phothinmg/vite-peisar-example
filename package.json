@@ -1,7 +1,6 @@
 {
   "name": "vite-peisar-example",
-  "private": true,
-  "version": "0.0.0",
+  "version": "0.0.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,7 +14,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "shiki": "^4.8.3",
-    "vite-plugin-peisar": "^1.6.1"
+    "vite-plugin-peisar": "^1.6.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

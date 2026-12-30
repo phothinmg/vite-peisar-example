@@ -3,15 +3,21 @@ import { EncreCompiler, type EncreConfig } from "peisar-encre";
 
 const VIRTUAL_ID = "virtual:encre.css";
 const RESOLVED_VIRTUAL_ID = "\0" + VIRTUAL_ID;
-const BUILD_CSS_PLACEHOLDER =
-  ":root{--vite-peisar-encre-css-placeholder:1}";
+// Build loads can happen before all source files are transformed, so CSS is
+// compiled later and this marker is replaced in the final CSS asset.
+const BUILD_CSS_PLACEHOLDER = ":root{--vite-peisar-encre-css-placeholder:1}";
 
+/** Configuration for collecting source markup and generating Encre CSS. */
 export type EncrePluginOptions = {
+  /** Encre compiler settings; unspecified fields use the plugin defaults. */
   encreConfig?: EncreConfig;
+  /** Minify the generated stylesheet (defaults to false). */
   minify?: boolean;
+  /** Files to scan; defaults to HTML, JSX, TSX, Vue, Svelte, and Markdown. */
   include?: RegExp;
 };
 
+/** Compile collected HTML-like sources into a CSS string. */
 async function parseEncreCss(
   input: string[],
   opts?: EncrePluginOptions,
@@ -32,12 +38,17 @@ async function parseEncreCss(
   return compiledCss.css;
 }
 
+/**
+ * Collect source markup and expose generated styles through `virtual:encre.css`.
+ * Dev recompile the virtual module on updates; builds replace a placeholder
+ * after all bundled source files have been collected.
+ */
 export function encreCssPlugin(options?: EncrePluginOptions): Plugin {
   const filter = options?.include ?? /\.(html|jsx|tsx|vue|svelte|md)$/;
-  // Store HTML strings mapped by file ID so edits replace old strings cleanly
+  // Keep the latest source per file so edits replace, rather than duplicate, it.
   const htmlCache = new Map<string, string>();
   let server: ViteDevServer | undefined;
-  // Helper for vite `load()`
+  // Invalidate the virtual stylesheet so Vite reloads it with the updated cache.
   const invalidateVirtualCss = () => {
     if (!server) return;
     const mod = server.moduleGraph.getModuleById(RESOLVED_VIRTUAL_ID);
@@ -57,11 +68,6 @@ export function encreCssPlugin(options?: EncrePluginOptions): Plugin {
     }
   };
 
-  const isolationHeaders = {
-    "Cross-Origin-Opener-Policy": "same-origin",
-    "Cross-Origin-Embedder-Policy": "require-corp",
-  };
-
   return {
     name: "vite-peisar-encre",
     config() {
@@ -72,17 +78,7 @@ export function encreCssPlugin(options?: EncrePluginOptions): Plugin {
         ssr: {
           external: ["peisar-encre"],
         },
-        server: {
-          headers: isolationHeaders,
-        },
       };
-    },
-    configurePreviewServer(server) {
-      server.middlewares.use((_req, res, next) => {
-        res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
-        res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
-        next();
-      });
     },
     configureServer(_server) {
       server = _server;
@@ -93,9 +89,9 @@ export function encreCssPlugin(options?: EncrePluginOptions): Plugin {
     },
     async load(id) {
       if (id === RESOLVED_VIRTUAL_ID) {
+        // Defer build compilation until generateBundle has seen every source.
         if (!server) return BUILD_CSS_PLACEHOLDER;
 
-        // Convert Map values into the string[] your parser expects
         const htmlArray = Array.from(htmlCache.values());
         const generatedCss = await parseEncreCss(htmlArray, options);
         return generatedCss;
@@ -110,6 +106,8 @@ export function encreCssPlugin(options?: EncrePluginOptions): Plugin {
       );
       let replaced = false;
 
+      // The virtual CSS is already bundled with other styles; replace only its
+      // marker to preserve the rest of the generated CSS asset.
       for (const output of Object.values(bundle)) {
         if (output.type !== "asset") continue;
 
@@ -124,10 +122,12 @@ export function encreCssPlugin(options?: EncrePluginOptions): Plugin {
       }
 
       if (!replaced) {
-        throw new Error("Could not find the Encre CSS placeholder in the build output.");
+        throw new Error(
+          "Could not find the Encre CSS placeholder in the build output.",
+        );
       }
     },
-    // 1. Capture Vite's entry index.html
+    // Include the HTML entry point as a source of utility classes.
     transformIndexHtml(html) {
       if (htmlCache.get("index.html") !== html) {
         htmlCache.set("index.html", html);
@@ -135,7 +135,7 @@ export function encreCssPlugin(options?: EncrePluginOptions): Plugin {
       }
       return html;
     },
-    // 2. Capture components, templates, or markdown files
+    // Scan matching modules without changing the code Vite will bundle.
     transform(code, id) {
       const [cleanId] = id.split("?");
       if (!filter.test(cleanId)) return null;
@@ -148,7 +148,7 @@ export function encreCssPlugin(options?: EncrePluginOptions): Plugin {
       // Return null because we only read the code; we don't modify the JS/HTML
       return null;
     },
-    // 3. Clean up cache if a file is deleted
+    // Remove deleted files from the cache so their classes disappear as well.
     handleHotUpdate({ file }) {
       if (htmlCache.has(file)) {
         // Note: transform() will re-run automatically if the file still exists;
