@@ -37,14 +37,47 @@ The plugin is registered in `vite.config.ts`:
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { peisarPlugin } from "vite-plugin-peisar";
+import { encreCssPlugin } from "vite-peisar-encre";
 
 export default defineConfig({
-  plugins: [react(), peisarPlugin()],
+  plugins: [react(), peisarPlugin(), encreCssPlugin()],
 });
 ```
 
 The type references in `src/vite-peisar-env.d.ts` enable TypeScript support for
-Markdown imports.
+Markdown imports. `vite-peisar-encre` scans your source files and generates
+Encre CSS; import its virtual stylesheet once in the application entry point:
+
+```ts
+import "virtual:encre.css";
+```
+
+## Use Encre CSS
+
+Add Encre utility classes to your markup. The plugin detects these classes and
+generates the stylesheet during development and production builds:
+
+```tsx
+<main className="mx-auto max-w-3xl px-4 py-12">
+  <h1 className="text-3xl font-bold">Hello from Encre</h1>
+</main>
+```
+
+Configure the Encre compiler through the plugin's `encreConfig` option:
+
+```ts
+encreCssPlugin({
+  encreConfig: {
+    theme: {
+      darkMode: ".dark",
+    },
+  },
+});
+```
+
+The plugin supports Tailwind CSS v4-compatible Encre utilities. See the
+[`vite-peisar-encre` documentation](https://www.npmjs.com/package/vite-peisar-encre)
+for additional options and configuration.
 
 ## Import a Markdown file
 
