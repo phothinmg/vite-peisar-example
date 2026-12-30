@@ -2,35 +2,27 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { peisarPlugin } from "vite-plugin-peisar";
 import { syntaxHighlighter } from "@peisar/syntax-highlighter";
+import { encreCssPlugin } from "./encre-css.ts";
 
-import hljs from "highlight.js/lib/core";
-import bash from "highlight.js/lib/languages/bash";
-import typescript from "highlight.js/lib/languages/typescript";
-import xml from "highlight.js/lib/languages/xml";
-import markdown from "highlight.js/lib/languages/markdown";
+import { createHighlighter } from "shiki";
 
-// Register core languages
-hljs.registerLanguage("bash", bash);
-hljs.registerLanguage("typescript", typescript);
-hljs.registerLanguage("xml", xml); // Required for TSX/JSX tags
-hljs.registerLanguage("markdown", markdown);
+const highlighter = await createHighlighter({
+  themes: ["github-dark", "github-light"],
+  langs: ["ts", "tsx", "sh", "md"],
+});
 
-const extToLang = {
-  sh: "bash",
-  ts: "typescript",
-  tsx: "typescript",
-  md: "markdown",
-};
-
-function hljs_hl(code: string, lang: any) {
-  const lan = extToLang[lang as keyof typeof extToLang];
-  return hljs.highlight(code, { language: lan }).value;
+function shiki_hl(code: string, lang: any) {
+  return highlighter.codeToHtml(code, {
+    lang: lang,
+    themes: { dark: "github-dark", light: "github-light" },
+  });
 }
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
-    peisarPlugin({ peisarPlugins: [syntaxHighlighter(hljs_hl)] }),
+    peisarPlugin({ peisarPlugins: [syntaxHighlighter(shiki_hl, true)] }),
+    encreCssPlugin(),
   ],
 });
